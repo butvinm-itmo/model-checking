@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Нерегулируемый перекресток</title>
+<style>
+  :root {
+    color-scheme: light;
+
+    --paper:      #ffffff;
+    --plane:      #f4f5f7;
+    --rule:       #d9dce1;
+    --rule-soft:  #eaecf0;
+
+    --ink:        #16191f;
+    --ink-2:      #5b636e;
+    --ink-3:      #8b929c;
+
+    --road:       #eceef1;
+    --road-edge:  #c9cdd3;
+    --marking:    #6f7783;
+
+    --c-n:        #6a8dff;
+    --c-e:        #e66a00;
+    --c-s:        #00a46c;
+    --c-w:        #db4dd3;
+
+    --good:       #0a7d2e;
+    --warning:    #9a6800;
+    --critical:   #c02626;
+
+    --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    background: var(--plane);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .app {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 12px 20px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  /* ---------- шапка ---------- */
+
+  h1 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .top .step {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--ink-3);
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  /* ---------- панель управления ---------- */
+
+  .bar {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .presets { display: flex; gap: 5px; flex-wrap: wrap; }
+  .presets button { padding-inline: 9px; white-space: normal; }
+
+  button, select, input {
+    font: inherit;
+    font-size: 12.5px;
+    color: var(--ink);
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 6px;
+    padding: 6px 11px;
+  }
+  button { cursor: pointer; white-space: nowrap; min-width: 0; }
+  button:hover { border-color: #b6bcc5; background: #fbfbfc; }
+  button[aria-pressed="true"] {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+    font-weight: 500;
+  }
+  button:focus-visible,
+  select:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--c-n);
+    outline-offset: 2px;
+  }
+
+  button.primary {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: #fff;
+    font-weight: 560;
+    min-width: 72px;
+  }
+  button.primary:hover { background: #000; border-color: #000; color: #fff; }
+
+  .controls,
+  .transport {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .controls { flex-wrap: wrap; gap: 7px 14px; }
+
+  .field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--ink-3);
+    white-space: nowrap;
+    flex: none;
+  }
+  .field input[type="number"] {
+    width: 88px;
+    font-family: var(--mono);
+    font-size: 11.5px;
+  }
+  .field input[type="range"] {
+    accent-color: var(--ink);
+    width: 74px;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+  .field .val { font-family: var(--mono); font-size: 11.5px; width: 4.2em; }
+
+  /* ---------- полоса параметров потока ---------- */
+
+  .params-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px 16px;
+    padding: 8px 12px;
+  }
+  .stream {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) repeat(2, 50px);
+    gap: 5px;
+    align-items: end;
+  }
+  .stream .chip { align-self: end; margin-bottom: 2px; }
+  .stream label {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .stream label span {
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+  .params-strip select {
+    width: 100%;
+    padding: 2px 3px;
+    font-size: 11px;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    color: var(--ink);
+  }
+  .params-strip input.p {
+    width: 100%;
+    padding: 2px 3px;
+    font-family: var(--mono);
+    font-size: 10.5px;
+    text-align: right;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 5px;
+    color: var(--ink);
+  }
+  .params-strip input.p:disabled { opacity: 0.3; background: var(--plane); }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  /* ---------- сетка ---------- */
+
+  .main {
+    width: min(100%, 680px);
+    align-self: center;
+    display: grid;
+    gap: 9px;
+  }
+  .hero {
+    aspect-ratio: 1;
+    min-width: 0;
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+
+  .panel {
+    background: var(--paper);
+    border: 1px solid var(--rule);
+    border-radius: 8px;
+    flex: none;
+  }
+
+  .checks { overflow: hidden; }
+  .checks h2 {
+    margin: 0;
+    padding: 7px 13px;
+    font-size: 10.5px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  /* ---------- схема ---------- */
+
+  #stage { display: block; width: 100%; height: 100%; }
+
+  /* ---------- проверки ---------- */
+
+  .verdicts {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1px;
+    background: var(--rule-soft);
+    border-top: 1px solid var(--rule-soft);
+  }
+  .vcell {
+    background: var(--paper);
+    padding: 8px 13px 9px;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+  }
+  .vcell .k { font-size: 11.5px; color: var(--ink-2); flex: 1; white-space: nowrap; }
+  .vcell .v {
+    font-size: 14px;
+    font-weight: 620;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .vcell .v svg { flex: none; align-self: center; }
+  .vcell.ok .v { color: var(--good); }
+  .vcell.bad .v { color: var(--critical); }
+  .vcell.warn .v { color: var(--warning); }
+
+  /* ---------- правило ---------- */
+
+  .rule-panel { flex: 0 1 auto; min-height: 0; overflow: hidden; }
+  .rule-body { padding: 5px 13px 8px; }
+  .rule-body p {
+    margin: 0 0 3px;
+    font-size: 11px;
+    color: var(--ink-2);
+    line-height: 1.35;
+  }
+  .rule-body b { color: var(--ink); font-weight: 600; }
+  .rule-body .dl { color: var(--critical); font-weight: 500; margin-bottom: 0; }
+  .rule-body .sw {
+    display: inline-block;
+    width: 11px;
+    height: 11px;
+    border-radius: 3px;
+    vertical-align: -1px;
+    margin-right: 4px;
+  }
+
+  @media (max-width: 1000px) {
+    .params-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 900px) {
+    .app { max-width: 680px; }
+  }
+  @media (max-width: 520px) {
+    .app { padding-inline: 12px; }
+    .params-strip { grid-template-columns: minmax(0, 1fr); }
+    .vcell { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <div class="top">
+    <h1>Нерегулируемый перекресток</h1>
+    <span class="step" id="step-note">шаг 0</span>
+  </div>
+
+  <div class="bar">
+    <div class="presets" id="presets" role="group" aria-label="Модель потока"></div>
+    <div class="controls">
+      <div class="transport">
+        <button class="primary" id="btn-play" type="button">Пуск</button>
+        <button id="btn-step" type="button">Шаг</button>
+        <button id="btn-reset" type="button">Сброс</button>
+      </div>
+      <div class="field">
+        <label for="speed">Скорость</label>
+        <input id="speed" type="range" min="1" max="8" step="1" value="2">
+        <span class="val" id="speed-val">2 ед/с</span>
+      </div>
+      <div class="field">
+        <label for="seed">Зерно</label>
+        <input id="seed" type="number" min="1" max="999999" step="1" value="2024">
+      </div>
+    </div>
+  </div>
+
+  <div class="panel params-strip" id="params" role="group" aria-label="Параметры потока"></div>
+
+  <div class="main">
+    <section class="panel checks" aria-labelledby="checks-title">
+      <h2 id="checks-title">Проверки</h2>
+      <div class="verdicts">
+        <div class="vcell" id="cell-dl">
+          <span class="k">Дедлок</span>
+          <span class="v">
+            <svg id="ico-dl" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path id="p-dl" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="v-dl">-</span>
+          </span>
+        </div>
+        <div class="vcell" id="cell-wn">
+          <span class="k">Откладывание</span>
+          <span class="v">
+            <svg id="ico-wn" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path id="p-wn" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span id="v-wn">-</span>
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <div class="hero">
+      <svg id="stage" viewBox="0 0 640 640" role="img" aria-label="План перекрестка"></svg>
+    </div>
+  </div>
+
+</div>
+
+<script>
+"use strict";
+
+/* ============================================================
+   Модель
+   ============================================================ */
+
+// Направления в порядке обхода: С, В, Ю, З.
+// Правостороннее движение: машина, едущая на юг, держит западную половину
+// дороги, поэтому помеха справа приходит с запада. Кольцо уступки:
+// С -> З -> Ю -> В -> С.
+const DIRS = [
+  { id: "N", letter: "С", color: "#6a8dff" },
+  { id: "E", letter: "В", color: "#e66a00" },
+  { id: "S", letter: "Ю", color: "#00a46c" },
+  { id: "W", letter: "З", color: "#db4dd3" }
+];
+const LETTER = { N: "С", E: "В", S: "Ю", W: "З" };
+const COLOR  = { N: "#6a8dff", E: "#e66a00", S: "#00a46c", W: "#db4dd3" };
+
+const right = (d) => (d + 3) % 4;
+
+const WAIT_BOUND = 40;
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------- состояние прогона ---------- */
+
+const state = {
+  t: 0,
+  rng: null,
+  cfg: [],
+  queues: [[], [], [], []],
+  nextRare: [0, 0, 0, 0],
+  crossed: [0, 0, 0, 0],
+  maxWait: [0, 0, 0, 0],
+  headWait: [0, 0, 0, 0],
+  starved: [false, false, false, false],
+  deadlock: false,
+  deadlockAt: null,
+  moving: [],
+  playing: false,
+  timer: null,
+  raf: null
+};
+
+const PRESETS = [
+  {
+    id: "r4",
+    label: "Случайный x4",
+    title: "Случайный поток во всех четырех направлениях",
+    cfg: [0, 1, 2, 3].map(() => ({ mode: "random", param: 0.35, phase: 0 }))
+  },
+  {
+    id: "m3r1",
+    label: "Случайный x3 + редкий",
+    title: "Три направления случайные, южное редкое",
+    cfg: [
+      { mode: "random", param: 0.35, phase: 0 },
+      { mode: "random", param: 0.35, phase: 0 },
+      { mode: "rare",   param: 6,    phase: 0 },
+      { mode: "random", param: 0.35, phase: 0 }
+    ]
+  },
+  {
+    id: "rare-same",
+    label: "Редкий x4, одинаковые",
+    title: "Редкий поток с одинаковым периодом и фазой",
+    cfg: [0, 1, 2, 3].map(() => ({ mode: "rare", param: 3, phase: 0 }))
+  },
+  {
+    id: "rare-diff",
+    label: "Редкий x4, разные",
+    title: "Редкий поток с разными периодами и фазами",
+    cfg: [
+      { mode: "rare", param: 3, phase: 0 },
+      { mode: "rare", param: 5, phase: 1 },
+      { mode: "rare", param: 7, phase: 2 },
+      { mode: "rare", param: 9, phase: 3 }
+    ]
+  },
+  {
+    id: "rare-staggered",
+    label: "Редкий x4, сдвиг фаз",
+    title: "Редкий поток со сдвинутыми фазами - контрольный случай",
+    cfg: [
+      { mode: "rare", param: 6, phase: 0 },
+      { mode: "rare", param: 6, phase: 1 },
+      { mode: "rare", param: 6, phase: 2 },
+      { mode: "rare", param: 6, phase: 3 }
+    ]
+  }
+];
+
+let activePreset = "r4";
+
+function reset(presetId) {
+  if (presetId) {
+    activePreset = presetId;
+    const p = PRESETS.find((x) => x.id === presetId);
+    if (p) state.cfg = p.cfg.map((c) => ({ ...c }));
+  }
+  state.t = 0;
+  state.rng = mulberry32(Number(document.getElementById("seed").value) || 1);
+  state.queues = [[], [], [], []];
+  state.crossed = [0, 0, 0, 0];
+  state.maxWait = [0, 0, 0, 0];
+  state.headWait = [0, 0, 0, 0];
+  state.starved = [false, false, false, false];
+  state.deadlock = false;
+  state.deadlockAt = null;
+  state.moving = [];
+  state.nextRare = state.cfg.map((c) => (c.mode === "rare" ? c.phase + 1 : 0));
+  drawStreams();
+  drawPresetButtons();
+  render();
+}
+
+function step() {
+  state.t += 1;
+
+  for (let d = 0; d < 4; d++) {
+    const c = state.cfg[d];
+    let arrive = false;
+    if (c.mode === "random") {
+      arrive = state.rng() < 1 - Math.exp(-Math.max(0, c.param));
+    } else if (state.t >= state.nextRare[d]) {
+      arrive = true;
+      state.nextRare[d] += Math.max(1, Math.round(c.param));
+    }
+    if (arrive) state.queues[d].push(state.t);
+  }
+
+  // Проехать может тот, у кого пустая очередь справа.
+  const canMove = [];
+  for (let d = 0; d < 4; d++) {
+    if (state.queues[d].length > 0 && state.queues[right(d)].length === 0) canMove.push(d);
+  }
+
+  if (canMove.length === 0 && state.queues.some((q) => q.length > 0) && !state.deadlock) {
+    state.deadlock = true;
+    state.deadlockAt = state.t;
+  }
+
+  const now = performance.now();
+  for (const d of canMove) {
+    const arrivedAt = state.queues[d].shift();
+    const wait = state.t - arrivedAt;
+    state.crossed[d] += 1;
+    if (wait > state.maxWait[d]) state.maxWait[d] = wait;
+    state.headWait[d] = 0;
+    state.moving.push({ d, t0: now });
+  }
+  for (let d = 0; d < 4; d++) {
+    if (canMove.includes(d)) continue;
+    if (state.queues[d].length === 0) { state.headWait[d] = 0; continue; }
+    state.headWait[d] += 1;
+    if (state.headWait[d] > state.maxWait[d]) state.maxWait[d] = state.headWait[d];
+    if (state.headWait[d] > WAIT_BOUND) state.starved[d] = true;
+  }
+
+  render();
+}
+
+/* ============================================================
+   Отрисовка перекрестка
+   ============================================================ */
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+const CX = 320, CY = 320;
+const HALF = 86;
+const BOX = { x0: CX - HALF, x1: CX + HALF, y0: CY - HALF, y1: CY + HALF };
+const CAR_LEN = 48, CAR_WID = 32, CAR_GAP = 44;
+const INK = "#16191f";
+const MAX_SHOWN = 3;
+
+// Полоса каждого направления: машина едет внутрь перекрестка и держит
+// правую половину своей дороги. Вектор (gx, gy) - направление роста
+// очереди: всегда ОТ перекрестка, то есть против хода движения.
+const LANE = [
+  // С: едет на юг,  полоса x=277 (западная половина), очередь к северу.
+  { x: CX - HALF / 2, y: BOX.y0 - 30, gx: 0,  gy: -1, rot: 90  },
+  // В: едет на запад, полоса y=277 (северная половина), очередь к востоку.
+  { x: BOX.x1 + 30, y: CY - HALF / 2, gx: 1,  gy: 0,  rot: 180 },
+  // Ю: едет на север, полоса x=363 (восточная половина), очередь к югу.
+  { x: CX + HALF / 2, y: BOX.y1 + 30, gx: 0,  gy: 1,  rot: 270 },
+  // З: едет на восток, полоса y=363 (южная половина), очередь к западу.
+  { x: BOX.x0 - 30, y: CY + HALF / 2, gx: -1, gy: 0,  rot: 0   }
+];
+
+function el(tag, attrs, parent) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) {
+    if (attrs[k] === null || attrs[k] === undefined) continue;
+    node.setAttribute(k, attrs[k]);
+  }
+  if (parent) parent.appendChild(node);
+  return node;
+}
+
+function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+
+function queuePos(d, k) {
+  const L = LANE[d];
+  return { x: L.x + L.gx * k * CAR_GAP, y: L.y + L.gy * k * CAR_GAP };
+}
+
+function drivePath(d) {
+  switch (d) {
+    case 0: return { x0: CX - HALF / 2, y0: BOX.y0 - 6, x1: CX - HALF / 2, y1: BOX.y1 + 6 };
+    case 1: return { x0: BOX.x1 + 6, y0: CY - HALF / 2, x1: BOX.x0 - 6, y1: CY - HALF / 2 };
+    case 2: return { x0: CX + HALF / 2, y0: BOX.y1 + 6, x1: CX + HALF / 2, y1: BOX.y0 - 6 };
+    default: return { x0: BOX.x0 - 6, y0: CY + HALF / 2, x1: BOX.x1 + 6, y1: CY + HALF / 2 };
+  }
+}
+
+// Машина: заливка цветом направления + темная обводка. Обводка дает
+// контраст 14:1 к полотну, поэтому форма читается на любом фоне.
+function drawCar(parent, d, x, y, opts) {
+  const o = opts || {};
+  const g = el("g", { transform: `translate(${x} ${y}) rotate(${LANE[d].rot})` }, parent);
+  if (o.blocked) {
+    el("rect", {
+      x: -CAR_LEN / 2 - 5, y: -CAR_WID / 2 - 5, width: CAR_LEN + 10, height: CAR_WID + 10,
+      rx: 10, fill: "none", stroke: "var(--critical)", "stroke-width": 2.5
+    }, g);
+  }
+  el("rect", {
+    x: -CAR_LEN / 2, y: -CAR_WID / 2, width: CAR_LEN, height: CAR_WID,
+    rx: 5, fill: COLOR[DIRS[d].id], stroke: INK, "stroke-width": 2
+  }, g);
+  el("path", { d: "M 10 0 L 3 -5.5 L 3 5.5 Z", fill: INK, opacity: 0.75 }, g);
+  return g;
+}
+
+/* ---------- кольцо уступки, нарисованное на самом перекрестке ----------
+   Четыре дуги, по одной в каждом углу схемы. Дуга выходит из одной
+   дороги и приходит в другую, замыкая кольцо уступки против часовой
+   стрелки: С -> З -> Ю -> В -> С. В углу стоит плашка "X ждёт Y" с
+   длинами обеих очередей: так видно, кто кого держит. */
+
+const RING_R = 100;
+
+// Угол: центр дуги (угол схемы), начало, конец, подход-источник,
+// точка плашки в углу.
+const RING = [
+  { cx: BOX.x0, cy: BOX.y0, a0: 270, a1: 180, src: 0, lx: 108, ly: 108 },
+  { cx: BOX.x0, cy: BOX.y1, a0: 180, a1: 90,  src: 3, lx: 108, ly: 532 },
+  { cx: BOX.x1, cy: BOX.y1, a0: 90,  a1: 0,   src: 2, lx: 532, ly: 532 },
+  { cx: BOX.x1, cy: BOX.y0, a0: 0,   a1: -90, src: 1, lx: 532, ly: 108 }
+];
+
+function ringPoint(r, ang) {
+  const a = ang * Math.PI / 180;
+  return { x: r.cx + RING_R * Math.cos(a), y: r.cy + RING_R * Math.sin(a) };
+}
+
+function arrowHead(parent, x, y, tx, ty, color, size) {
+  const L = Math.hypot(tx, ty) || 1;
+  const ux = tx / L, uy = ty / L;
+  const px = -uy, py = ux;
+  const a = size * 0.42, b = size;
+  el("path", {
+    d: `M ${x} ${y} L ${x - ux * b + px * a} ${y - uy * b + py * a} L ${x - ux * b - px * a} ${y - uy * b - py * a} Z`,
+    fill: color
+  }, parent);
+}
+
+function drawStage() {
+  const svg = document.getElementById("stage");
+  clear(svg);
+
+  const q = state.queues.map((x) => x.length);
+
+  el("rect", { x: 0, y: 0, width: 640, height: 640, fill: "#ffffff" }, svg);
+
+  el("rect", { x: BOX.x0, y: 0, width: BOX.x1 - BOX.x0, height: 640, fill: "var(--road)" }, svg);
+  el("rect", { x: 0, y: BOX.y0, width: 640, height: BOX.y1 - BOX.y0, fill: "var(--road)" }, svg);
+  el("rect", {
+    x: BOX.x0, y: BOX.y0, width: BOX.x1 - BOX.x0, height: BOX.y1 - BOX.y0,
+    fill: "none", stroke: "var(--road-edge)", "stroke-width": 1.5
+  }, svg);
+
+  // Разделительная разметка: тонкий пунктир посередине дороги. Делит дорогу
+  // на две полосы - по одной в каждую сторону.
+  const dash = { stroke: "var(--marking)", "stroke-width": 2, "stroke-dasharray": "15 13", opacity: 0.55 };
+  el("line", { x1: CX, y1: 0, x2: CX, y2: BOX.y0, ...dash }, svg);
+  el("line", { x1: CX, y1: BOX.y1, x2: CX, y2: 640, ...dash }, svg);
+  el("line", { x1: 0, y1: CY, x2: BOX.x0, y2: CY, ...dash }, svg);
+  el("line", { x1: BOX.x1, y1: CY, x2: 640, y2: CY, ...dash }, svg);
+
+  // Стоп-линии: сплошная линия перед перекрестком, только на своей половине
+  // дороги. Здесь машина останавливается.
+  const stopStyle = { stroke: "var(--marking)", "stroke-width": 4, opacity: 0.9, "stroke-linecap": "butt" };
+  el("line", { x1: BOX.x0, y1: BOX.y0 - 4, x2: CX, y2: BOX.y0 - 4, ...stopStyle }, svg);
+  el("line", { x1: BOX.x1 + 4, y1: BOX.y0, x2: BOX.x1 + 4, y2: CY, ...stopStyle }, svg);
+  el("line", { x1: CX, y1: BOX.y1 + 4, x2: BOX.x1, y2: BOX.y1 + 4, ...stopStyle }, svg);
+  el("line", { x1: BOX.x0 - 4, y1: CY, x2: BOX.x0 - 4, y2: BOX.y1, ...stopStyle }, svg);
+
+  // Машины в очередях. Длинные очереди обрезаем и показываем счетчик.
+  for (let d = 0; d < 4; d++) {
+    const n = state.queues[d].length;
+    const shown = Math.min(n, MAX_SHOWN);
+    for (let k = 0; k < shown; k++) {
+      const p = queuePos(d, k);
+      drawCar(svg, d, p.x, p.y, { blocked: state.deadlock && k === 0 });
+    }
+    if (n > shown) {
+      const p = queuePos(d, shown);
+      const g = el("g", { transform: `translate(${p.x} ${p.y})` }, svg);
+      // Счетчик - компактный круг, помещается в любое свободное место.
+      const r = 15;
+      el("circle", {
+        r, fill: "#ffffff", stroke: INK, "stroke-width": 2, "stroke-dasharray": "4 3"
+      }, g);
+      const t = el("text", {
+        x: 0, y: 5, "text-anchor": "middle", fill: INK,
+        "font-family": "var(--mono)", "font-size": 14, "font-weight": 700
+      }, g);
+      t.textContent = "+" + (n - shown);
+    }
+  }
+
+  // Машины, которые сейчас проезжают.
+  const dur = moveDuration();
+  const now = performance.now();
+  for (const m of state.moving) {
+    const p = drivePath(m.d);
+    const u = Math.max(0, Math.min(1, (now - m.t0) / dur));
+    drawCar(svg, m.d, p.x0 + (p.x1 - p.x0) * u, p.y0 + (p.y1 - p.y0) * u, {});
+  }
+
+  // Кольцо уступки поверх плана убрано: слишком много чернил.
+
+  if (state.deadlock) {
+    el("rect", {
+      x: BOX.x0, y: BOX.y0, width: BOX.x1 - BOX.x0, height: BOX.y1 - BOX.y0,
+      fill: "var(--critical)", opacity: 0.07
+    }, svg);
+    el("rect", {
+      x: BOX.x0, y: BOX.y0, width: BOX.x1 - BOX.x0, height: BOX.y1 - BOX.y0,
+      fill: "none", stroke: "var(--critical)", "stroke-width": 3
+    }, svg);
+    const t1 = el("text", {
+      x: CX, y: CY - 2, "text-anchor": "middle", fill: "var(--critical)",
+      "font-family": "var(--font)", "font-size": 21, "font-weight": 700, "letter-spacing": "0.03em"
+    }, svg);
+    t1.textContent = "ДЕДЛОК";
+    const t2 = el("text", {
+      x: CX, y: CY + 22, "text-anchor": "middle", fill: "var(--critical)",
+      "font-family": "var(--mono)", "font-size": 12, "font-weight": 600
+    }, svg);
+    t2.textContent = "С -> З -> Ю -> В -> С";
+  }
+
+  // Подписи направлений у краев дороги.
+  const labels = [
+    { x: CX - HALF / 2, y: 30, t: "С" },
+    { x: 610, y: CY - HALF / 2 + 5, t: "В" },
+    { x: CX + HALF / 2, y: 612, t: "Ю" },
+    { x: 30, y: CY + HALF / 2 + 5, t: "З" }
+  ];
+  for (const l of labels) {
+    const t = el("text", {
+      x: l.x, y: l.y, "text-anchor": "middle", fill: "var(--ink-3)",
+      "font-family": "var(--font)", "font-size": 16, "font-weight": 600
+    }, svg);
+    t.textContent = l.t;
+  }
+
+
+  svg.setAttribute("aria-label",
+    "План перекрестка, шаг " + state.t + ". В очередях: С " + q[0] +
+    ", В " + q[1] + ", Ю " + q[2] + ", З " + q[3] + (state.deadlock ? ". Дедлок." : "."));
+}
+
+/* ============================================================
+   Проверки
+   ============================================================ */
+
+const ICON = {
+  ok:   "M 2.5 8.5 L 6.2 12 L 13.5 4",
+  bad:  "M 3.2 3.2 L 12.8 12.8 M 12.8 3.2 L 3.2 12.8",
+  warn: "M 8 2 L 15 14 L 1 14 Z M 8 6.5 L 8 10 M 8 11.9 L 8 12.5"
+};
+
+function setVerdict(cellId, icoId, pathId, valId, kind, value) {
+  document.getElementById(cellId).className = "vcell " + kind;
+  document.getElementById(pathId).setAttribute("d", ICON[kind]);
+  document.getElementById(valId).textContent = value;
+}
+
+function drawVerdicts() {
+  document.getElementById("step-note").textContent = "шаг " + state.t;
+
+  if (state.deadlock) {
+    setVerdict("cell-dl", "ico-dl", "p-dl", "v-dl", "bad",
+      state.deadlockAt ? "шаг " + state.deadlockAt : "возник");
+  } else {
+    setVerdict("cell-dl", "ico-dl", "p-dl", "v-dl", "ok", "нет");
+  }
+
+  if (state.deadlock) {
+    setVerdict("cell-wn", "ico-wn", "p-wn", "v-wn", "bad", "бесконечное");
+  } else {
+    const d = state.starved.findIndex(Boolean);
+    if (d >= 0) {
+      setVerdict("cell-wn", "ico-wn", "p-wn", "v-wn", "warn", LETTER[DIRS[d].id] + ", " + state.headWait[d]);
+    } else {
+      setVerdict("cell-wn", "ico-wn", "p-wn", "v-wn", "ok", "нет");
+    }
+  }
+}
+
+/* ---------- полоса параметров потока ---------- */
+
+function drawStreams() {
+  const host = document.getElementById("params");
+  clear(host);
+  for (let d = 0; d < 4; d++) {
+    const c = state.cfg[d];
+    const isRandom = c.mode === "random";
+    const { color, letter } = DIRS[d];
+    const group = document.createElement("div");
+    group.className = "stream";
+    group.innerHTML = `
+      <span class="chip"></span>
+      <label><span>Поток</span><select></select></label>
+      <label><span>${isRandom ? "λ" : "N"}</span><input class="p" type="number"></label>
+      <label><span>Фаза</span><input class="p" type="number"></label>
+    `;
+    const chip = group.querySelector(".chip");
+    chip.style.background = color;
+    chip.textContent = letter;
+    const sel = group.querySelector("select");
+    const [inp, ph] = group.querySelectorAll("input");
+    for (const [val, txt] of [["random", "случайный"], ["rare", "редкий"]]) {
+      const o = document.createElement("option");
+      o.value = val;
+      o.textContent = txt;
+      if (c.mode === val) o.selected = true;
+      sel.appendChild(o);
+    }
+    sel.setAttribute("aria-label", "Тип потока, направление " + letter);
+    sel.addEventListener("change", () => {
+      c.mode = sel.value;
+      if (c.mode === "rare" && c.param < 1) c.param = 3;
+      if (c.mode === "random" && c.param > 3) c.param = 0.35;
+      activePreset = "";
+      reset();
+    });
+    inp.step = isRandom ? "0.05" : "1";
+    inp.min = isRandom ? "0" : "1";
+    inp.max = isRandom ? "3" : "30";
+    inp.value = String(c.param);
+    inp.setAttribute("aria-label", "Параметр потока, направление " + letter);
+    inp.addEventListener("change", () => {
+      const v = parseFloat(inp.value);
+      if (Number.isFinite(v)) c.param = v;
+      activePreset = "";
+      reset();
+    });
+    ph.min = "0";
+    ph.max = "30";
+    ph.step = "1";
+    ph.value = String(c.phase);
+    ph.disabled = !isRandom;
+    ph.setAttribute("aria-label", "Фаза, направление " + letter);
+    ph.addEventListener("change", () => {
+      const v = parseInt(ph.value, 10);
+      if (Number.isFinite(v)) c.phase = v;
+      activePreset = "";
+      reset();
+    });
+    host.appendChild(group);
+  }
+}
+
+/* ============================================================
+   Обновление и управление
+   ============================================================ */
+
+function render() {
+  drawStage();
+  drawVerdicts();
+}
+
+function drawPresetButtons() {
+  const host = document.getElementById("presets");
+  clear(host);
+  for (const p of PRESETS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = p.label;
+    if (p.title) b.title = p.title;
+    b.setAttribute("aria-pressed", p.id === activePreset ? "true" : "false");
+    b.addEventListener("click", () => {
+      const wasPlaying = state.playing;
+      stop();
+      reset(p.id);
+      // После смены модели возобновляем запущенную симуляцию.
+      if (wasPlaying) start();
+    });
+    host.appendChild(b);
+  }
+}
+
+function currentSpeed() {
+  return Number(document.getElementById("speed").value) || 2;
+}
+
+function moveDuration() {
+  return Math.max(320, 1000 / currentSpeed());
+}
+
+function start() {
+  if (state.playing) return;
+  state.playing = true;
+  document.getElementById("btn-play").textContent = "Пауза";
+  state.timer = setInterval(step, 1000 / currentSpeed());
+}
+
+function stop() {
+  state.playing = false;
+  if (state.timer) { clearInterval(state.timer); state.timer = null; }
+  const b = document.getElementById("btn-play");
+  if (b) b.textContent = "Пуск";
+}
+
+document.getElementById("btn-play").addEventListener("click", () => {
+  if (state.playing) stop(); else start();
+});
+
+document.getElementById("btn-step").addEventListener("click", () => {
+  stop();
+  step();
+});
+
+document.getElementById("btn-reset").addEventListener("click", () => {
+  stop();
+  reset();
+});
+
+document.getElementById("speed").addEventListener("input", (ev) => {
+  const v = Number(ev.target.value);
+  document.getElementById("speed-val").textContent = v + " ед/с";
+  if (state.playing) { stop(); start(); }
+});
+
+document.getElementById("seed").addEventListener("change", () => {
+  stop();
+  reset();
+});
+
+// Кадровая перерисовка: пока машины едут, положение считается заново.
+function animate() {
+  if (!state.moving.length) return;
+  const dur = moveDuration();
+  const now = performance.now();
+  state.moving = state.moving.filter((m) => now - m.t0 < dur);
+  drawStage();
+}
+state.raf = setInterval(animate, 33);
+
+// Пресет можно задать адресом: index.html?preset=rare-diff&seed=7
+const params = new URLSearchParams(location.search);
+const urlPreset = params.get("preset");
+if (urlPreset && PRESETS.some((p) => p.id === urlPreset)) activePreset = urlPreset;
+if (params.get("seed")) document.getElementById("seed").value = params.get("seed");
+
+reset(activePreset);
+start();
+</script>
+</body>
+</html>
