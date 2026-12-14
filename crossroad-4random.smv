@@ -1,0 +1,41 @@
+MODULE main
+
+-- IVAR represents a transiton, VAR represents a node
+-- E.g. use VAR to carry state, use IVAR for transient states which live for one tick to save extra nodes
+IVAR
+  arrives : array 0..3 of {0, 1};
+
+VAR
+  queue : array 0..3 of integer;
+  north : road(0, queue, arrives);
+  west  : road(1, queue, arrives);
+  south : road(2, queue, arrives);
+  east  : road(3, queue, arrives);
+
+DEFINE
+  deadlock := north.blocked & west.blocked & south.blocked & east.blocked;
+
+-- отсутствие дедлока
+LTLSPEC G !deadlock;
+
+-- отсутствие бесконечного откладывания
+LTLSPEC G (north.has_car -> F north.crosses);
+LTLSPEC G (west.has_car -> F west.crosses);
+LTLSPEC G (south.has_car -> F south.crosses);
+LTLSPEC G (east.has_car -> F east.crosses);
+
+MODULE road(i, queue, arrives)
+
+DEFINE
+  right := (i + 1) mod 4;
+  blocked := queue[right] + arrives[right] > 0;
+  has_car := queue[i] + arrives[i] > 0;
+  crosses := has_car & !blocked;
+
+ASSIGN
+  init(queue[i]) := 0;
+
+  next(queue[i]) := case
+    crosses : queue[i] - 1 + arrives[i];
+    TRUE : queue[i] + arrives[i];
+  esac;
