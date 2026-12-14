@@ -17,7 +17,7 @@ header{margin-bottom:20px}
 svg{display:block;width:100%;border-radius:24px;background:#515e69}
 aside{background:white;border:1px solid #e1e6df;border-radius:24px;padding:0 24px;display:grid;grid-template-rows:auto repeat(4,1fr)}
 h2{font-size:19px;margin:20px 0}
-section{display:grid;align-content:center;gap:10px;padding:13px 0;border-top:1px solid #e7ebe7}
+section{display:grid;grid-template-rows:36px 62px;align-content:center;gap:10px;padding:13px 0;border-top:1px solid #e7ebe7}
 
 strong{display:flex;align-items:center;gap:10px;font-size:16px}
 strong:before{content:'';background:var(--color);width:13px;height:13px;border-radius:5px}
@@ -35,6 +35,16 @@ button:hover{filter:brightness(.94)}
 #toggle{background:#206b59;color:white;width:106px}
 button:disabled{opacity:.5;cursor:default}
 #tick{margin-left:auto;font-variant-numeric:tabular-nums;color:#526960}
+.trace{margin-top:22px;padding:0 24px 20px;background:white;border:1px solid #e1e6df;border-radius:24px}
+.trace .row{flex-wrap:wrap}
+textarea{display:block;width:100%;resize:vertical;padding:14px;border:1px solid #dce3df;border-radius:12px;background:#fafbf9;color:inherit;font:13px/1.5 monospace}
+#apply{background:#206b59;color:white}
+#error{color:#b63329;margin-top:10px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+#replay span{align-self:center}
+#replay section{color:#51655f}
+#replay strong{color:#223933}
+footer{flex-wrap:wrap}
 [hidden]{display:none}
 @media(max-width:850px){.layout{grid-template-columns:1fr}main{max-width:600px}aside{padding:0 16px}}
 </style>
@@ -72,6 +82,15 @@ button:disabled{opacity:.5;cursor:default}
 <footer><button id="toggle">Pause</button><button id="reset">Reset</button><span id="tick">Tick 0</span></footer>
 </div>
 <aside><h2>Traffic</h2></aside>
+<aside id="replay" hidden><h2>Counterexample</h2></aside>
+</div>
+<div class="trace">
+  <div class="row"><h2 id="title">nuXmv counterexample</h2><div class="actions">
+    <button id="return" hidden>Back to live traffic</button>
+    <button id="apply">Apply trace</button>
+  </div></div>
+  <textarea id="source" rows="50" spellcheck="false" aria-labelledby="title" placeholder="Paste one trace here, including State and Input blocks…"></textarea>
+  <div id="error" role="alert" hidden></div>
 </div>
 </main>
 <script>
@@ -91,6 +110,9 @@ const roads = names.map((name,i) => {
         <input type="number" min="0" max="3" value="${i}" aria-label="${name} exact phase"></div>
     </div>`;
   $('aside').append(panel);
+  const summary = document.createElement('section');
+  summary.append(panel.querySelector('strong').cloneNode(true),document.createElement('span'));
+  $('#replay').append(summary);
   const type = panel.querySelector('select');
   const [random,rare] = panel.querySelectorAll('.params');
   const [rate,period,periodBox,phase,phaseBox] = panel.querySelectorAll('input');
@@ -125,32 +147,101 @@ const roads = names.map((name,i) => {
       <g id="cars${i}" color="${colors[i]}"></g>
     </g>`);
   return {
+    summary: summary.lastChild,
     cars: $('#cars'+i),
     arrives: tick => type.value === 'Random' ? Math.random()*100 < +rate.value
       : tick % +period.value === +phase.value
   };
 });
 
-// Each tick first shows the arrivals, then moves all eligible cars simultaneously.
+// nuXmv prints only changes. State and input values persist independently.
+function parseTrace(text){
+  const states = [];
+  let block, loop = null, id;
+  for(const raw of text.split('\n')){
+    const line = raw.trim();
+    if(line === '-- Loop starts here'){
+      loop = states.length;
+      continue;
+    }
+    const header = line.match(/^-> (State|Input): (\d+)\.(\d+) <-$/);
+    if(header){
+      const [,kind,traceId,index] = header;
+      if(id && traceId !== id) throw Error('Paste just one counterexample at a time.');
+      id = traceId;
+      const prev = states.at(-1);
+      if(kind === 'State'){
+        if(prev && (!prev.arrivals || +index !== prev.index+1))
+          throw Error('Expected consecutive states with an Input block between them.');
+        block = 'queue';
+        states.push({index:+index, queue:prev ? [...prev.queue] : Array(4).fill(null)});
+      }else{
+        if(!prev || prev.arrivals || +index !== prev.index+1)
+          throw Error('Each Input must precede its matching State.');
+        block = 'arrives';
+        prev.arrivals = states.at(-2)?.arrivals.slice() ?? Array(4).fill(null);
+      }
+      continue;
+    }
+    if(!/^(queue|arrives)\[/.test(line)) continue;
+    const field = line.match(/^(queue|arrives)\[([0-3])\]\s*=\s*(\d+)$/);
+    if(!field || field[1] !== block || !Number.isSafeInteger(+field[3]) ||
+       (block === 'arrives' && +field[3] > 1)) throw Error('Invalid queue or arrival entry: '+line);
+    const values = block === 'queue' ? states.at(-1).queue : states.at(-1).arrivals;
+    values[field[2]] = +field[3];
+  }
+  if(states.length < 2 || states.at(-1).arrivals)
+    throw Error('Include at least one complete State → Input → State transition.');
+  if(states[0].queue.includes(null) || states[0].arrivals.includes(null))
+    throw Error('Include all four initial queues and all four initial arrivals.');
+  if(loop !== null && (loop >= states.length-1 ||
+     states[loop].queue.some((q,i) => q !== states.at(-1).queue[i])))
+    throw Error('The last state must match the marked loop start.');
+  // Recover the recorded departures even if the model uses different yield rules.
+  states.slice(0,-1).forEach(({queue,arrivals,index},j) => {
+    queue.forEach((q,i) => {
+      const departed = q + arrivals[i] - states[j+1].queue[i];
+      if(departed !== 0 && departed !== 1)
+        throw Error('Inconsistent '+names[i]+' queue after state '+id+'.'+index+'.');
+    });
+  });
+  return {states,loop,id};
+}
+
+let trace = null;
 let tick, running, locked, elapsed, last;
 const duration = 1450;
+function finished(){
+  return trace && tick === trace.states.length-1;
+}
 function beginTick(){
-  for(const road of roads){
-    road.incoming = Number(road.arrives(tick));
-    road.total = road.queue + road.incoming;
-  }
+  const state = trace?.states[tick];
+  const next = trace?.states[tick+1];
   roads.forEach((road,i) => {
-    road.crosses = road.total > 0 && roads[(i+1)%4].total === 0;
-    road.cars.innerHTML = '<use href="#car"/>'.repeat(Math.min(road.total,6));
+    if(state) road.queue = state.queue[i];
+    road.incoming = state ? state.arrivals?.[i] ?? 0 : Number(road.arrives(tick));
+    road.total = road.queue + road.incoming;
   });
-  $('#tick').textContent = 'Tick ' + tick;
+  roads.forEach((road,i) => {
+    road.crosses = state ? !!next && road.total > next.queue[i]
+                         : road.total > 0 && roads[(i+1)%4].total === 0;
+    road.cars.innerHTML = '<use href="#car"/>'.repeat(Math.min(road.total,6));
+    if(state) road.summary.textContent = 'Queue '+road.queue +
+      (next ? ' · Arrivals '+road.incoming+' · Crossings '+Number(road.crosses) : '');
+  });
+  $('#tick').textContent = state ? 'State '+trace.id+'.'+state.index +
+    (trace.loop !== null && tick >= trace.loop ? ' · Loop' : '') : 'Tick '+tick;
+  if(finished()) running = false;
+  status();
 }
 function status(){
-  $('#status').textContent = locked ? 'Deadlock' : running ? 'Running' : 'Paused';
+  $('#status').textContent = locked ? 'Deadlock' : finished() ? 'Trace complete' :
+    !running ? 'Paused' : trace ? 'Replaying' : 'Running';
   $('#status').classList.toggle('lock',locked);
   $('#alertBox').setAttribute('visibility',locked ? 'visible':'hidden');
-  $('#toggle').disabled = locked;
+  $('#toggle').disabled = !!finished() || (locked && !trace);
   $('#toggle').textContent = running ? 'Pause' : 'Resume';
+  $('#reset').textContent = trace ? 'Replay' : 'Reset';
 }
 function draw(){
   const t = elapsed/duration;
@@ -164,13 +255,16 @@ function draw(){
       road.cars.children[i].setAttribute('transform',`translate(-30 ${y})`);
     }
   }
-  if(enter === 1 && roads.every(r => r.total > 0)){
+  if(!locked && enter === 1 && roads.every(r => r.total > 0 && !r.crosses)){
     locked = true;
-    running = false;
+    if(!trace) running = false;
     status();
   }
 }
 function reset(){
+  $('aside').hidden = !!trace;
+  $('#replay').hidden = !trace;
+  $('#return').hidden = !trace;
   tick = elapsed = 0;
   locked = false;
   running = true;
@@ -186,7 +280,9 @@ function frame(now){
     if(elapsed >= duration){
       for(const r of roads) r.queue = r.total - Number(r.crosses);
       elapsed -= duration;
-      tick++;
+      if(trace) locked = false;
+      tick = trace && tick+1 === trace.states.length-1 && trace.loop !== null
+        ? trace.loop : tick+1;
       beginTick();
     }
     draw();
@@ -196,6 +292,19 @@ function frame(now){
 }
 $('#toggle').onclick = () => {running = !running; status()};
 $('#reset').onclick = reset;
+$('#apply').onclick = () => {
+  try{
+    trace = parseTrace($('#source').value);
+  }catch(error){
+    $('#error').textContent = error.message;
+    $('#error').hidden = false;
+    return;
+  }
+  $('#error').hidden = true;
+  reset();
+  $('main').scrollIntoView();
+};
+$('#return').onclick = () => { trace = null; reset(); };
 reset();
 requestAnimationFrame(frame);
 </script>
