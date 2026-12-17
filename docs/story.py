@@ -1,4 +1,4 @@
-"""Run python3 site/story.py from the repository root and open the printed local URL."""
+"""Run python3 docs/story.py from the repository root and open the printed local URL."""
 import json
 import re
 import shutil

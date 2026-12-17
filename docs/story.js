@@ -379,7 +379,7 @@ async function loadModel(verify=false){
   if(trace) live();
   if(!verify){source='';showModel()}
   try{
-    if(location.protocol==='file:')throw Error('Run python3 site/story.py from the repository root and open the local URL to verify.');
+    if(location.protocol==='file:')throw Error('Run python3 docs/story.py from the repository root and open the local URL to verify.');
     const response=await fetch(verify?'/verify':'/model',{
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({rule:rules[step],gaps:step===1?undefined:controls.map(c=>c.gap())})
