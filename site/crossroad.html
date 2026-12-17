@@ -7,7 +7,7 @@
 *{box-sizing:border-box}
 body{margin:0;background:#f6f7f3;color:#223933;font:15px system-ui,sans-serif}
 main{width:min(980px,94%);margin:clamp(16px,5vh,64px) auto}
-header,footer,.row,.params,label{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 h1{font-size:30px;letter-spacing:-1px;margin:0}
 header{margin-bottom:20px}
 #status{background:#d8f1e4;color:#176348;padding:8px 15px;border-radius:22px;font-weight:600}
@@ -17,18 +17,16 @@ header{margin-bottom:20px}
 svg{display:block;width:100%;border-radius:24px;background:#515e69}
 aside{background:white;border:1px solid #e1e6df;border-radius:24px;padding:0 24px;display:grid;grid-template-rows:auto repeat(4,1fr)}
 h2{font-size:19px;margin:20px 0}
-section{display:grid;grid-template-rows:36px 62px;align-content:center;gap:10px;padding:13px 0;border-top:1px solid #e7ebe7}
+section{display:grid;grid-auto-rows:36px;align-content:center;gap:10px;padding:13px 0;border-top:1px solid #e7ebe7}
 
 strong{display:flex;align-items:center;gap:10px;font-size:16px}
 strong:before{content:'';background:var(--color);width:13px;height:13px;border-radius:5px}
-button,input,select{font:inherit;color:inherit;accent-color:#207762;cursor:pointer}
-select,input[type=number],button{padding:7px 10px;border:1px solid #dce3df;border-radius:10px;background:#fafbf9}
-select{width:110px}
-.params{display:grid;gap:6px;min-height:60px;align-content:center;font-size:14px;color:#51655f}
-.params label,.timing{display:grid;grid-template-columns:78px 1fr 56px;gap:8px}
+button,input{font:inherit;color:inherit;accent-color:#207762;cursor:pointer}
+input[type=number],button{padding:7px 10px;border:1px solid #dce3df;border-radius:10px;background:#fafbf9}
+aside small{color:#51655f}
+.timing{display:grid;align-items:center;font-size:14px;color:#51655f;grid-template-columns:78px 1fr 56px;gap:8px}
 input[type=range]{width:100%;min-width:0;margin:0}
 input[type=number]::-webkit-inner-spin-button{appearance:none} input[type=number]{appearance:textfield;width:100%;padding:3px 4px;text-align:center;cursor:text;border-radius:7px}
-output{text-align:center;font-variant-numeric:tabular-nums}
 footer{justify-content:flex-start;margin-top:16px}
 button{background:white;font-weight:600;padding:10px 18px}
 button:hover{filter:brightness(.94)}
@@ -81,7 +79,7 @@ footer{flex-wrap:wrap}
 </svg>
 <footer><button id="toggle">Pause</button><button id="reset">Reset</button><span id="tick">Tick 0</span></footer>
 </div>
-<aside><h2>Traffic</h2></aside>
+<aside><div class="row"><h2>Traffic</h2><small>N = 1 · unrestricted</small></div></aside>
 <aside id="replay" hidden><h2>Counterexample</h2></aside>
 </div>
 <div class="trace">
@@ -100,42 +98,19 @@ const colors = ['#ff9876','#f5c559','#72c7f5','#be9afa'];
 const roads = names.map((name,i) => {
   const panel = document.createElement('section');
   panel.innerHTML = `
-    <div class="row"><strong style="--color:${colors[i]}">${name}</strong>
-    <select aria-label="${name} traffic"><option>Random</option><option>Rare</option></select></div>
-    <div class="params"><label>Arrival rate<input type="range" aria-label="${name} arrival rate" value="25"><output>25%</output></label></div>
-    <div class="params" hidden>
-      <div class="timing">Period<input type="range" min="1" max="20" value="4" aria-label="${name} period in ticks">
-        <input type="number" min="1" value="4" aria-label="${name} exact period in ticks"></div>
-      <div class="timing">Phase<input type="range" min="0" max="3" value="${i}" aria-label="${name} phase">
-        <input type="number" min="0" max="3" value="${i}" aria-label="${name} exact phase"></div>
-    </div>`;
+    <div class="row"><strong style="--color:${colors[i]}">${name}</strong></div>
+      <div class="timing" title="Minimum ticks between arrivals">N<input type="range" min="1" max="20" value="1" aria-label="${name} minimum gap in ticks">
+        <input type="number" min="1" value="1" aria-label="${name} exact minimum gap in ticks"></div>`;
   $('aside').append(panel);
   const summary = document.createElement('section');
   summary.append(panel.querySelector('strong').cloneNode(true),document.createElement('span'));
   $('#replay').append(summary);
-  const type = panel.querySelector('select');
-  const [random,rare] = panel.querySelectorAll('.params');
-  const [rate,period,periodBox,phase,phaseBox] = panel.querySelectorAll('input');
-  type.onchange = () => {
-    random.hidden = type.value !== 'Random';
-    rare.hidden = !random.hidden;
-  };
-  rate.oninput = () => panel.querySelector('output').value = rate.value + '%';
-  function syncTiming(){
-    periodBox.value = period.value;
-    phaseBox.max = phase.max = period.value - 1;
-    phase.disabled = period.value === '1';
-    phaseBox.value = phase.value;
-  }
-  period.oninput = phase.oninput = syncTiming;
-  periodBox.onchange = () => {
-    period.max = Math.max(20,Math.floor(+periodBox.value));
-    period.value = Math.max(1,Math.floor(+periodBox.value));
-    syncTiming();
-  };
-  phaseBox.onchange = () => {
-    phase.value = Math.floor(+phaseBox.value);
-    syncTiming();
+  const [gap,gapBox] = panel.querySelectorAll('input');
+  gap.oninput = () => gapBox.value = gap.value;
+  gapBox.onchange = () => {
+    gap.max = Math.max(20,Math.floor(+gapBox.value));
+    gap.value = Math.max(1,Math.floor(+gapBox.value));
+    gapBox.value = gap.value;
   };
   const angle = -90*i;
   $('#scene').insertAdjacentHTML('beforeend',`
@@ -149,8 +124,13 @@ const roads = names.map((name,i) => {
   return {
     summary: summary.lastChild,
     cars: $('#cars'+i),
-    arrives: tick => type.value === 'Random' ? Math.random()*100 < +rate.value
-      : tick % +period.value === +phase.value
+    lastArrival: -Infinity,
+    arrives(tick){
+      if(tick - this.lastArrival < +gap.value) return false;
+      if(Math.random() >= 0.5) return false;
+      this.lastArrival = tick;
+      return true;
+    }
   };
 });
 
@@ -269,7 +249,7 @@ function reset(){
   locked = false;
   running = true;
   last = performance.now();
-  roads.forEach(r => r.queue = 0);
+  roads.forEach(r => { r.queue = 0; r.lastArrival = -Infinity; });
   beginTick();
   draw();
   status();
