@@ -1,17 +1,14 @@
 MODULE main
 
--- IVAR represents a transiton, VAR represents a node
--- E.g. use VAR to carry state, use IVAR for transient states which live for one tick to save extra nodes
 IVAR
   arrives : array 0..3 of {0, 1};
 
 VAR
-  queue : array 0..3 of integer;
-  countdowns : array 0..3 of integer;
-  north : road(0, queue, arrives);
-  west  : road(1, queue, arrives);
-  south : road(2, queue, arrives);
-  east  : road(3, queue, arrives);
+  queue : array 0..3 of 0..3;
+  north : road(0, queue, arrives, 1);
+  west  : road(1, queue, arrives, 1);
+  south : road(2, queue, arrives, 1);
+  east  : road(3, queue, arrives, 1);
 
 DEFINE
   some_road_has_car := north.has_car | west.has_car | south.has_car | east.has_car;
@@ -26,7 +23,10 @@ LTLSPEC G (west.has_car -> F west.crosses);
 LTLSPEC G (south.has_car -> F south.crosses);
 LTLSPEC G (east.has_car -> F east.crosses);
 
-MODULE road(i, queue, arrives)
+MODULE road(i, queue, arrives, N)
+
+VAR
+  cooldown : 0..N;
 
 DEFINE
   right := (i + 1) mod 4;
@@ -39,5 +39,16 @@ ASSIGN
 
   next(queue[i]) := case
     crosses : queue[i] - 1 + arrives[i];
+    queue[i] = 3 : 3;
     TRUE : queue[i] + arrives[i];
   esac;
+
+  init(cooldown) := 0;
+
+  next(cooldown) := case
+    arrives[i] = 1 : N - 1;
+    cooldown > 0 : cooldown - 1;
+    TRUE : 0;
+  esac;
+
+TRANS cooldown > 0 -> arrives[i] = 0;
