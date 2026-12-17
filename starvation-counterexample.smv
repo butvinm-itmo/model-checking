@@ -1,0 +1,58 @@
+MODULE main
+
+-- Для проверки второй модели поменяйте 1 на 2.
+DEFINE
+  south_capacity := 1;
+
+IVAR
+  arrives : array 0..3 of {0, 1};
+
+VAR
+  queue : array 0..3 of 0..2;
+  north : road(0, queue, arrives, 1, 1, selected);
+  west  : road(1, queue, arrives, 2, 1, selected);
+  south : road(2, queue, arrives, 3, south_capacity, selected);
+  east  : road(3, queue, arrives, 6, 1, selected);
+
+DEFINE
+  -- Приоритет у севера, кроме первых трёх случаев.
+  selected := case
+    north.has_car &  west.has_car & south.has_car &  east.has_car : 1;
+    north.has_car & !west.has_car & south.has_car &  east.has_car : 3;
+    north.has_car &  west.has_car & south.has_car & !east.has_car : 2;
+    north.has_car : 0;
+    west.has_car : 1;
+    south.has_car : 2;
+    TRUE : 3;
+  esac;
+
+-- отсутствие бесконечного откладывания на севере
+LTLSPEC G (north.has_car -> F north.crosses);
+
+MODULE road(i, queue, arrives, N, capacity, selected)
+
+VAR
+  cooldown : 0..N;
+
+DEFINE
+  blocked := i != selected;
+  has_car := queue[i] + arrives[i] > 0;
+  crosses := has_car & !blocked;
+
+ASSIGN
+  init(queue[i]) := 0;
+  init(cooldown) := 0;
+
+TRANS next(queue[i]) = case
+  crosses : queue[i] - 1 + arrives[i];
+  queue[i] >= capacity : capacity;
+  TRUE : queue[i] + arrives[i];
+esac;
+
+TRANS next(cooldown) = case
+  arrives[i] = 1 : N - 1;
+  cooldown > 0 : cooldown - 1;
+  TRUE : 0;
+esac;
+
+TRANS cooldown > 0 -> arrives[i] = 0;
