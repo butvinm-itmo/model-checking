@@ -7,16 +7,18 @@ IVAR
 
 VAR
   queue : array 0..3 of integer;
+  countdowns : array 0..3 of integer;
   north : road(0, queue, arrives);
   west  : road(1, queue, arrives);
   south : road(2, queue, arrives);
   east  : road(3, queue, arrives);
 
 DEFINE
-  deadlock := north.blocked & west.blocked & south.blocked & east.blocked;
+  some_road_has_car := north.has_car | west.has_car | south.has_car | east.has_car;
+  some_road_crosses := north.crosses | west.crosses | south.crosses | east.crosses;
 
 -- отсутствие дедлока
-LTLSPEC G !deadlock;
+LTLSPEC G (some_road_has_car -> F some_road_crosses);
 
 -- отсутствие бесконечного откладывания
 LTLSPEC G (north.has_car -> F north.crosses);
