@@ -36,19 +36,18 @@ DEFINE
 
 ASSIGN
   init(queue[i]) := 0;
-
-  next(queue[i]) := case
-    crosses : queue[i] - 1 + arrives[i];
-    queue[i] = 3 : 3;
-    TRUE : queue[i] + arrives[i];
-  esac;
-
   init(cooldown) := 0;
 
-  next(cooldown) := case
-    arrives[i] = 1 : N - 1;
-    cooldown > 0 : cooldown - 1;
-    TRUE : 0;
-  esac;
+TRANS next(queue[i]) = case
+  crosses : queue[i] - 1 + arrives[i];
+  queue[i] = 3 : 3;
+  TRUE : queue[i] + arrives[i];
+esac;
+
+TRANS next(cooldown) = case
+  arrives[i] = 1 : N - 1;
+  cooldown > 0 : cooldown - 1;
+  TRUE : 0;
+esac;
 
 TRANS cooldown > 0 -> arrives[i] = 0;
